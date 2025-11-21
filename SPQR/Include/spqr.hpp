@@ -2,7 +2,7 @@
 // === spqr.hpp ================================================================
 // =============================================================================
 
-// SPQR, Copyright (c) 2008-2022, Timothy A Davis. All Rights Reserved.
+// SPQR, Copyright (c) 2008-2023, Timothy A Davis. All Rights Reserved.
 // SPDX-License-Identifier: GPL-2.0+
 
 // Internal definitions and non-user-callable routines.  This should not be
@@ -52,6 +52,11 @@
 /*
 #define DEBUG_EXPENSIVE
 */
+
+// silence these diagnostics:
+#ifdef __clang__
+#pragma clang diagnostic ignored "-Wc++11-extensions"
+#endif
 
 // -----------------------------------------------------------------------------
 // basic macros
@@ -116,11 +121,6 @@
 { \
     if (cc == NULL) \
     { \
-	return (result) ; \
-    } \
-    if (cc->dtype != DTYPE) \
-    { \
-	cc->status = CHOLMOD_INVALID ; \
 	return (result) ; \
     } \
 }
@@ -1097,7 +1097,7 @@ template <typename Entry, typename Int = int64_t> int spqr_rmap
 // === spqrgpu features ========================================================
 // =============================================================================
 
-#ifdef SUITESPARSE_CUDA
+#ifdef SPQR_HAS_CUDA
 #include "spqrgpu.hpp"
 #endif
 
@@ -1120,12 +1120,12 @@ inline Complex spqr_conj (Complex x)
 // === spqr_abs ================================================================
 // =============================================================================
 
-inline double spqr_abs (double x, cholmod_common *cc)       // cc is unused
+inline double spqr_abs (double x)
 {
     return (fabs (x)) ;
 }
 
-inline double spqr_abs (Complex x, cholmod_common *cc)
+inline double spqr_abs (Complex x)
 {
     return (SuiteSparse_config_hypot (x.real ( ), x.imag ( ))) ;
 }
@@ -1135,12 +1135,12 @@ inline double spqr_abs (Complex x, cholmod_common *cc)
 // === spqr_divide =============================================================
 // =============================================================================
 
-inline double spqr_divide (double a, double b, cholmod_common *cc)  // cc unused
+inline double spqr_divide (double a, double b)
 {
     return (a/b) ;
 }
 
-inline Complex spqr_divide (Complex a, Complex b, cholmod_common *cc)
+inline Complex spqr_divide (Complex a, Complex b)
 {
     double creal, cimag ;
     SuiteSparse_config_divcomplex

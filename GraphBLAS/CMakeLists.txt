@@ -2,29 +2,33 @@
 # GraphBLAS/CMakeLists.txt:  cmake script for GraphBLAS
 #-------------------------------------------------------------------------------
 
-# SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2022, All Rights Reserved.
+# SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2025, All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 # See the User Guide for details on how to compile SuiteSparse:GraphBLAS.
 
+cmake_minimum_required ( VERSION 3.20 ) # GraphBLAS can be built stand-alone
+
 #-------------------------------------------------------------------------------
-# get the version
+# define the project
 #-------------------------------------------------------------------------------
 
-cmake_minimum_required ( VERSION 3.20 )
-
-set ( CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH}
-    ${CMAKE_SOURCE_DIR}/cmake_modules )
-
-include ( GraphBLAS_version )
+project ( GraphBLAS LANGUAGES C )
 
 #-------------------------------------------------------------------------------
 # SuiteSparse policies
 #-------------------------------------------------------------------------------
 
-# CUDA is under development for now, and not deployed in production:
-  set ( ENABLE_CUDA false )
-# set ( ENABLE_CUDA true )
+set ( CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH}
+    ${PROJECT_SOURCE_DIR}/cmake_modules )
+
+#-------------------------------------------------------------------------------
+# get the version
+#-------------------------------------------------------------------------------
+
+include ( GraphBLAS_version )
+
+set ( PROJECT_VERSION "${GraphBLAS_VERSION_MAJOR}.${GraphBLAS_VERSION_MINOR}.${GraphBLAS_VERSION_SUB}" )
 
 #-------------------------------------------------------------------------------
 # SuiteSparse policies
@@ -32,38 +36,51 @@ include ( GraphBLAS_version )
 
 # GraphBLAS takes a long time to build, so do not build the static library
 # by default
-set ( NSTATIC_DEFAULT_ON true )
+if ( NOT BUILD_SHARED_LIBS )
+    set ( BUILD_STATIC_LIBS_DEFAULT_OFF ON )
+endif ( )
+
+# CUDA is under development for now, and not deployed in production:
+  set ( GRAPHBLAS_USE_CUDA OFF )    # turn CUDA off in production
+# set ( GRAPHBLAS_USE_CUDA ON )     # use this for CUDA development only
 
 include ( SuiteSparsePolicy )
-include ( GraphBLAS_JIT_paths )
 
-#-------------------------------------------------------------------------------
-# define the project
-#-------------------------------------------------------------------------------
-
-if ( SUITESPARSE_CUDA )
-    # FOR NOW: do not compile FactoryKernels when developing the CUDA kernels
-    set ( COMPACT on )
-    message ( STATUS "GraphBLAS CUDA JIT: enabled")
-    project ( graphblas
-            VERSION "${GraphBLAS_VERSION_MAJOR}.${GraphBLAS_VERSION_MINOR}.${GraphBLAS_VERSION_SUB}"
-            LANGUAGES CUDA C )
-else ( )
-    message ( STATUS "GraphBLAS CUDA JIT: disabled")
-    project ( graphblas
-            VERSION "${GraphBLAS_VERSION_MAJOR}.${GraphBLAS_VERSION_MINOR}.${GraphBLAS_VERSION_SUB}"
-            LANGUAGES C )
+if ( NOT GRAPHBLAS_BUILD_STATIC_LIBS AND BUILD_SHARED_LIBS )
+    # ignore current value of BUILD_STATIC_LIBS and set it to OFF
+    set ( BUILD_STATIC_LIBS OFF )
 endif ( )
 
 #-------------------------------------------------------------------------------
-# find OpenMP, CUDA, RMM, and cpu_features
+# find CUDA
 #-------------------------------------------------------------------------------
 
-if ( SUITESPARSE_CUDA )
+# in the future, when GraphBLAS can use CUDA in production:
+# option ( GRAPHBLAS_USE_CUDA "ON (default): enable CUDA acceleration for GraphBLAS, OFF: do not use CUDA" ${SUITESPARSE_USE_CUDA} )
+
+if ( SUITESPARSE_HAS_CUDA AND GRAPHBLAS_USE_CUDA )
+    # FOR NOW: do not compile FactoryKernels when developing the CUDA kernels
+    set ( GRAPHBLAS_COMPACT ON )
+    message ( STATUS "GraphBLAS CUDA JIT: enabled")
+    enable_language ( CUDA )
+    set ( GRAPHBLAS_HAS_CUDA ON )
+else ( )
+    message ( STATUS "GraphBLAS CUDA JIT: disabled")
+    set ( GRAPHBLAS_HAS_CUDA OFF )
+endif ( )
+
+# check for strict usage
+if ( SUITESPARSE_USE_STRICT AND GRAPHBLAS_USE_CUDA AND NOT GRAPHBLAS_HAS_CUDA )
+    message ( FATAL_ERROR "CUDA required for GraphBLAS but not found" )
+endif ( )
+
+include ( GraphBLAS_JIT_paths )
+
+if ( GRAPHBLAS_HAS_CUDA )
     # with CUDA and RMM
     add_subdirectory ( CUDA )
     set ( GB_CUDA GraphBLAS_CUDA  ${CUDA_LIBRARIES} )
-    set ( GB_RMM rmm_wrap ${CUDA_LIBRARIES} )
+    set ( GB_RMM RMM_wrap ${CUDA_LIBRARIES} )
     add_subdirectory ( rmm_wrap )
     include_directories ( "rmm_wrap" ${CUDA_INCLUDE_DIRS}
         "/usr/local/cuda/include/cub" )
@@ -76,14 +93,37 @@ else ( )
     set ( GB_RMM )
 endif ( )
 
+#-------------------------------------------------------------------------------
+# find OpenMP
+#-------------------------------------------------------------------------------
 
-option ( NOPENMP "ON: do not use OpenMP.  OFF (default): use OpenMP" off )
-if ( NOPENMP )
-    # OpenMP has been disabled.
-    set ( OPENMP_FOUND false )
+option ( GRAPHBLAS_USE_OPENMP "ON: Use OpenMP in GraphBLAS if available.  OFF: Do not use OpenMP.  (Default: SUITESPARSE_USE_OPENMP)" ${SUITESPARSE_USE_OPENMP} )
+if ( GRAPHBLAS_USE_OPENMP )
+    if ( CMAKE_VERSION VERSION_LESS 3.24 )
+        find_package ( OpenMP COMPONENTS C )
+    else ( )
+        find_package ( OpenMP COMPONENTS C GLOBAL )
+    endif ( )
 else ( )
-    find_package ( OpenMP )
+    # OpenMP has been disabled.
+    set ( OpenMP_C_FOUND OFF )
 endif ( )
+
+if ( GRAPHBLAS_USE_OPENMP AND OpenMP_C_FOUND )
+    set ( GRAPHBLAS_HAS_OPENMP ON )
+else ( )
+    set ( GRAPHBLAS_HAS_OPENMP OFF )
+endif ( )
+message ( STATUS "GraphBLAS has OpenMP: ${GRAPHBLAS_HAS_OPENMP}" )
+
+# check for strict usage
+if ( SUITESPARSE_USE_STRICT AND GRAPHBLAS_USE_OPENMP AND NOT GRAPHBLAS_HAS_OPENMP )
+    message ( FATAL_ERROR "OpenMP required for GraphBLAS but not found" )
+endif ( )
+
+#-------------------------------------------------------------------------------
+# find cpu_features
+#-------------------------------------------------------------------------------
 
 if ( NOT GBNCPUFEAT )
     # default: enable Google's cpu_features package
@@ -123,18 +163,48 @@ if ( DEFINED GBAVX512F )
 endif ( )
 
 #-------------------------------------------------------------------------------
+# RISC-V
+#-------------------------------------------------------------------------------
+
+if ( DEFINED GBRISCV64 )
+    if ( GBRISCV64 )
+    # default: this is detected automatically, but can be set here also
+        set ( CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -DGBRISCV64=1 " )
+    else ( )
+        set ( CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -DGBRISCV64=0 " )
+    endif ( )
+endif ( )
+
+if ( DEFINED GBRVV )
+    if ( GBRVV )
+    # default: this is detected automatically, but can be set here also
+        set ( CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -DGBRVV=1 " )
+    else ( )
+        set ( CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -DGBRVV=0 " )
+    endif ( )
+endif ( )
+
+#-------------------------------------------------------------------------------
+# check compiler features
+#-------------------------------------------------------------------------------
+
+include ( GraphBLAS_complex )
+
+#-------------------------------------------------------------------------------
 # determine build type
 #-------------------------------------------------------------------------------
 
-# select "true" to build both dynamic and static libraries:
-# set ( NOT NSTATIC true )
-# set ( NOT NSTATIC false )
-# or use cmake with -DNSTATIC=1
+# select "ON" to build both dynamic and static libraries:
+# set ( BUILD_STATIC_LIBS ON )
+# set ( BUILD_STATIC_LIBS OFF )
+# or use cmake with -DGRAPHBLAS_BUILD_STATIC_LIBS=ON
 
-if ( NOT NSTATIC )
+if ( BUILD_STATIC_LIBS AND BUILD_SHARED_LIBS )
     message ( STATUS "Building all GraphBLAS libraries (static and dynamic)" )
+elseif ( BUILD_SHARED_LIBS )
+    message ( STATUS "Building dynamic GraphBLAS library (no static)" )
 else ( )
-    message ( STATUS "Building dynamic GraphBLAS library" )
+    message ( STATUS "Building static GraphBLAS library (no shared)" )
 endif ( )
 
 #-------------------------------------------------------------------------------
@@ -155,26 +225,48 @@ configure_file ( "Config/README.md.in"
     "${PROJECT_SOURCE_DIR}/README.md"
     NEWLINE_STYLE LF )
 
-# for CUDA
-configure_file ( "CUDA/Config/GB_cuda_common_jitFactory.hpp.in"
-    "${PROJECT_SOURCE_DIR}/CUDA/GB_cuda_common_jitFactory.hpp"
-    NEWLINE_STYLE LF )
-
 #-------------------------------------------------------------------------------
 # include directories for both graphblas and the demos
 #-------------------------------------------------------------------------------
 
-if ( COMPACT )
-    # do not compile the FactoryKernels
-    include_directories ( Source/Template Source Include Source/Shared
-        Config xxHash Config lz4 zstd zstd/zstd_subset JITpackage
-        Source/Factories Demo/Include rmm_wrap Source/JitKernels )
-else ( )
-    include_directories ( Source/Template Source Include Source/Shared
-        Config xxHash Config lz4 zstd zstd/zstd_subset JITpackage
-        Source/FactoryKernels
-        Source/Factories Demo/Include rmm_wrap Source/JitKernels )
-endif ( )
+include_directories ( ${PROJECT_SOURCE_DIR} Source Include Config
+    xxHash lz4 zstd zstd/zstd_subset JITpackage Demo/Include rmm_wrap
+    # include all Source/* folders that have include/ or template/ subfolders:
+    Source/add
+    Source/apply
+    Source/assign
+    Source/builder
+    Source/builtin
+    Source/callback
+    Source/concat
+    Source/convert
+    Source/cumsum
+    Source/emult
+    Source/ewise
+    Source/extract
+    Source/hyper
+    Source/ij
+    Source/jit_kernels
+    Source/kronecker
+    Source/mask
+    Source/math
+    Source/matrix
+    Source/memory
+    Source/monoid
+    Source/mxm
+    Source/ok
+    Source/omp
+    Source/print
+    Source/reduce
+    Source/select
+    Source/split
+    Source/slice
+    Source/sort
+    Source/transpose
+    Source/type
+    Source/wait
+    Source/werk
+    )
 
 #-------------------------------------------------------------------------------
 # compiler options
@@ -186,118 +278,135 @@ include ( GraphBLAS_compiler_options )
 # dynamic graphblas library properties
 #-------------------------------------------------------------------------------
 
-# Notes from Sebastien Villemot (sebastien@debian.org):
-# SOVERSION policy: if a binary compiled against the old version of the shared
-# library needs recompiling in order to work with the new version, then a
-# SO_VERSION increase # is needed. Otherwise not.  Examples of the changes that
-# require a SO_VERSION increase:
-#
-#   - a public function or static variable is removed
-#   - the prototype of a public function changes
-#   - the integer value attached to a public #define or enum changes
-#   - the fields of a public structure are modified
-#
-# Examples of changes that do not require a SO_VERSION increase:
-#
-#   - a new public function or static variable is added
-#   - a private function or static variable is removed or modified
-#   - changes in the internals of a structure that is opaque to the calling
-#       program (i.e. is only a pointer manipulated through public functions of
-#       the library)
-#   - a public enum is extended (by adding a new item at the end, but without
-#       changing the already existing items)
+file ( GLOB GRAPHBLAS_SOURCES "PreJIT/*.c" "Config/*.c" "Source/*/*.c" )
 
-if ( NJIT )
-    if ( COMPACT )
-        # no JIT, do not compile the FactoryKernels
-        file ( GLOB GRAPHBLAS_SOURCES "Source/*.c" "Config/*.c" "PreJIT/*.c" )
-    else ( )
-        # no JIT, but do compile the FactoryKernels
-        file ( GLOB GRAPHBLAS_SOURCES "Source/*.c" "Config/*.c" "PreJIT/*.c"
-            "Source/FactoryKernels/*.c" )
-    endif ( )
+if ( NOT GRAPHBLAS_COMPACT )
+    # compile the FactoryKernels
+    file ( GLOB GRAPHBLAS_FACTORYKERNELS "FactoryKernels/*.c" )
+    list ( APPEND GRAPHBLAS_SOURCES ${GRAPHBLAS_FACTORYKERNELS} )
+endif ( )
+
+if ( GRAPHBLAS_USE_JIT )
+    # generate compressed JIT sources to create GB_JITpackage.c
+    message ( STATUS "Creating the GraphBLAS/JITpackage:" )
+    add_subdirectory ( JITpackage )
+    # GLOB does not include files that do not yet exist, so prepend
+    # the GB_JITpackage.c file here:
+    list ( PREPEND GRAPHBLAS_SOURCES
+        $<TARGET_PROPERTY:GB_JITpackage,GENERATED_FILE> )
 else ( )
-    if ( COMPACT )
-        # with the JIT; but do not compile the FactoryKernels
-        file ( GLOB GRAPHBLAS_SOURCES "Source/*.c" "Config/*.c" "PreJIT/*.c" 
-            "JITpackage/*.c" )
-    else ( )
-        # with the JIT and the FactoryKernels
-        file ( GLOB GRAPHBLAS_SOURCES "Source/*.c" "Config/*.c" "PreJIT/*.c"
-            "JITpackage/*.c" "Source/FactoryKernels/*.c" )
+    # create an empty GB_JITpackage.c file:
+    message ( STATUS "Creating an empty GraphBLAS/JITpackage (JIT disabled):" )
+    configure_file ( "Config/GB_JITpackage_NJIT.c.in"
+        "${PROJECT_SOURCE_DIR}/JITpackage/GB_JITpackage.c"
+        NEWLINE_STYLE LF )
+    list ( PREPEND GRAPHBLAS_SOURCES "JITpackage/GB_JITpackage.c")
+endif ( )
+
+if ( BUILD_SHARED_LIBS )
+    add_library ( GraphBLAS SHARED ${GRAPHBLAS_SOURCES} )
+
+    set_target_properties ( GraphBLAS PROPERTIES
+        VERSION ${GraphBLAS_VERSION_MAJOR}.${GraphBLAS_VERSION_MINOR}.${GraphBLAS_VERSION_SUB}
+        OUTPUT_NAME graphblas
+        SOVERSION ${GraphBLAS_VERSION_MAJOR}
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        PUBLIC_HEADER "Include/GraphBLAS.h"
+        WINDOWS_EXPORT_ALL_SYMBOLS ON )
+
+    if ( ${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.25" )
+        set_target_properties ( GraphBLAS PROPERTIES EXPORT_NO_SYSTEM ON )
     endif ( )
-endif ( )
 
-add_library ( GraphBLAS SHARED ${GRAPHBLAS_SOURCES} )
+    target_include_directories ( GraphBLAS
+        INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Include>
+                  $<INSTALL_INTERFACE:${SUITESPARSE_INCLUDEDIR}> )
 
-set_target_properties ( GraphBLAS PROPERTIES
-    VERSION ${GraphBLAS_VERSION_MAJOR}.${GraphBLAS_VERSION_MINOR}.${GraphBLAS_VERSION_SUB}
-    OUTPUT_NAME graphblas
-    SOVERSION ${GraphBLAS_VERSION_MAJOR}
-    C_STANDARD 11
-    C_STANDARD_REQUIRED ON
-    PUBLIC_HEADER "Include/GraphBLAS.h"
-    WINDOWS_EXPORT_ALL_SYMBOLS ON )
+    if ( SUITESPARSE_HAS_CUDA AND GRAPHBLAS_USE_CUDA )
+        add_dependencies ( GraphBLAS GraphBLAS_CUDA )
+        add_dependencies ( GraphBLAS RMM_wrap )
+        target_compile_definitions ( GraphBLAS PRIVATE "GRAPHBLAS_HAS_CUDA" )
+    endif ( )
 
-target_include_directories ( GraphBLAS
-    INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-              $<INSTALL_INTERFACE:${SUITESPARSE_INCLUDEDIR}> )
+    if ( WIN32 )
+        # Compiling the graphblas dll on Windows: export the dll symbols
+        target_compile_definitions ( GraphBLAS PRIVATE GB_DLL_EXPORT )
+    endif ( )
 
-if ( SUITESPARSE_CUDA )
-    add_dependencies ( GraphBLAS GraphBLAS_CUDA )
-#   add_dependencies ( GraphBLAS rmm_wrap )
-endif ( )
+    if ( GRAPHBLAS_USE_JIT )
+        # Make sure compressed sources are built before library
+        add_dependencies ( GraphBLAS GB_JITpackage )
+    endif ( )
 
-if ( WIN32 )
-    # Compiling the graphblas dll on Windows: export the dll symbols
-    target_compile_definitions ( GraphBLAS PRIVATE GB_DLL_EXPORT )
+    get_target_property ( CSTD GraphBLAS C_STANDARD )
+    message ( STATUS "GraphBLAS C standard: ${CSTD}" )
 endif ( )
 
 #-------------------------------------------------------------------------------
 # static graphblas library properties
 #-------------------------------------------------------------------------------
 
-if ( NOT NSTATIC )
+if ( BUILD_STATIC_LIBS )
 
     add_library ( GraphBLAS_static STATIC ${GRAPHBLAS_SOURCES} )
 
     set_target_properties ( GraphBLAS_static PROPERTIES
-        VERSION ${GraphBLAS_VERSION_MAJOR}.${GraphBLAS_VERSION_MINOR}.${GraphBLAS_VERSION_SUB}
         OUTPUT_NAME graphblas
-        SOVERSION ${GraphBLAS_VERSION_MAJOR}
         C_STANDARD 11
-        C_STANDARD_REQUIRED ON )
+        C_STANDARD_REQUIRED ON
+        PUBLIC_HEADER "Include/GraphBLAS.h" )
 
-    if ( MSVC )
+    if ( MSVC OR ("${CMAKE_C_SIMULATE_ID}" STREQUAL "MSVC") )
         set_target_properties ( GraphBLAS_static PROPERTIES
             OUTPUT_NAME graphblas_static )
     endif ( )
 
+    if ( ${CMAKE_VERSION} VERSION_GREATER_EQUAL "3.25" )
+        set_target_properties ( GraphBLAS_static PROPERTIES EXPORT_NO_SYSTEM ON )
+    endif ( )
+
     target_include_directories ( GraphBLAS_static
-        INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+        INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Include>
                   $<INSTALL_INTERFACE:${SUITESPARSE_INCLUDEDIR}> )
 
-    if ( SUITESPARSE_CUDA )
+    if ( SUITESPARSE_HAS_CUDA AND GRAPHBLAS_USE_CUDA )
         add_dependencies ( GraphBLAS_static GraphBLAS_CUDA )
         set ( GRAPHBLAS_STATIC_MODULES "${GRAPHBLAS_STATIC_MODULES} GraphBLAS_CUDA" )
-#       add_dependencies ( GraphBLAS_static rmm_wrap )
+        add_dependencies ( GraphBLAS_static RMM_wrap )
+        target_compile_definitions ( GraphBLAS_static PRIVATE "GRAPHBLAS_HAS_CUDA" )
     endif ( )
+
+    if ( WIN32 )
+        # On Windows, don't use __declspec ( dllimport ) for static library.
+        target_compile_definitions ( GraphBLAS_static PUBLIC GB_STATIC )
+    endif ( )
+
+    if ( GRAPHBLAS_USE_JIT )
+        # Make sure compressed sources are built before library
+        add_dependencies ( GraphBLAS_static GB_JITpackage )
+    endif ( )
+
+    get_target_property ( CSTD GraphBLAS_static C_STANDARD )
+    message ( STATUS "GraphBLAS C standard: ${CSTD}" )
 endif ( )
 
 #-------------------------------------------------------------------------------
 # cpu_features settings
 #-------------------------------------------------------------------------------
 
+include ( CheckSymbolExists )
 if ( NOT GBNCPUFEAT )
     if ( UNIX )
         # look for requirements for cpu_features/src/hwcaps.c
         include ( CheckIncludeFile )
-        include ( CheckSymbolExists )
         check_include_file ( dlfcn.h HAVE_DLFCN_H )
         if ( HAVE_DLFCN_H )
             message ( STATUS "cpu_feautures has dlfcn.h" )
-            target_compile_definitions ( GraphBLAS PRIVATE HAVE_DLFCN_H )
-            if ( NOT NSTATIC )
+            if ( BUILD_SHARED_LIBS )
+                target_compile_definitions ( GraphBLAS PRIVATE HAVE_DLFCN_H )
+            endif ( )
+            if ( BUILD_STATIC_LIBS )
                 target_compile_definitions ( GraphBLAS_static PRIVATE HAVE_DLFCN_H )
             endif ( )
         else ( )
@@ -306,8 +415,10 @@ if ( NOT GBNCPUFEAT )
         check_symbol_exists ( getauxval "sys/auxv.h" HAVE_STRONG_GETAUXVAL )
         if ( HAVE_STRONG_GETAUXVAL )
             message ( STATUS "cpu_feautures has getauxval from sys/auxv.h" )
-            target_compile_definitions ( GraphBLAS PRIVATE HAVE_STRONG_GETAUXVAL )
-            if ( NOT NSTATIC )
+            if ( BUILD_SHARED_LIBS )
+                target_compile_definitions ( GraphBLAS PRIVATE HAVE_STRONG_GETAUXVAL )
+            endif ( )
+            if ( BUILD_STATIC_LIBS )
                 target_compile_definitions ( GraphBLAS_static PRIVATE HAVE_STRONG_GETAUXVAL )
             endif ( )
         else ( )
@@ -321,29 +432,36 @@ endif ( )
 #-------------------------------------------------------------------------------
 
 # libm:
-if ( NOT WIN32 )
+check_symbol_exists ( fmax "math.h" NO_LIBM )
+if ( NOT NO_LIBM )
     set ( GB_M "m" )
-    target_link_libraries ( GraphBLAS PRIVATE m )
-    if ( NOT NSTATIC )
+    if ( BUILD_SHARED_LIBS )
+        target_link_libraries ( GraphBLAS PRIVATE m )
+    endif ( )
+    if ( BUILD_STATIC_LIBS )
         list ( APPEND GRAPHBLAS_STATIC_LIBS "m" )
         target_link_libraries ( GraphBLAS_static PUBLIC m )
     endif ( )
 endif ( )
 
 # libdl
-if ( NOT WIN32 )
-    target_link_libraries ( GraphBLAS PRIVATE dl )
-    if ( NOT NSTATIC )
-        list ( APPEND GRAPHBLAS_STATIC_LIBS "dl" )
-        target_link_libraries ( GraphBLAS_static PUBLIC dl )
+if ( NOT "${CMAKE_DL_LIBS}" STREQUAL "" )
+    if ( BUILD_SHARED_LIBS )
+        target_link_libraries ( GraphBLAS PRIVATE ${CMAKE_DL_LIBS} )
+    endif ( )
+    if ( BUILD_STATIC_LIBS )
+        list ( APPEND GRAPHBLAS_STATIC_LIBS ${CMAKE_DL_LIBS} )
+        target_link_libraries ( GraphBLAS_static PUBLIC ${CMAKE_DL_LIBS} )
     endif ( )
 endif ( )
 
 # atomic
 include ( SuiteSparseAtomic )
 if ( LIBATOMIC_REQUIRED )
-    target_link_libraries ( GraphBLAS PRIVATE atomic )
-    if ( NOT NSTATIC )
+    if ( BUILD_SHARED_LIBS )
+        target_link_libraries ( GraphBLAS PRIVATE atomic )
+    endif ( )
+    if ( BUILD_STATIC_LIBS )
         list ( APPEND GRAPHBLAS_STATIC_LIBS "atomic" )
         target_link_libraries ( GraphBLAS_static PUBLIC atomic )
     endif ( )
@@ -353,53 +471,57 @@ endif ( )
 # add the OpenMP, IPP, CUDA, BLAS, etc libraries
 #-------------------------------------------------------------------------------
 
-if ( OPENMP_FOUND )
-    message ( STATUS "CMAKE OpenMP libraries:    ${OpenMP_C_LIBRARIES}" )
-    message ( STATUS "CMAKE OpenMP include:      ${OpenMP_C_INCLUDE_DIRS}" )
-    # revert to ${OpenMP_C_LIBRARIES}:
-    target_link_libraries ( GraphBLAS PRIVATE ${OpenMP_C_LIBRARIES} )
-    # cannot use OpenMP::OpenMP_C because the JIT is configured with
-    # LINK_LIBRARIES.  Those are -l lists passed directly to the
-    # C compiler, and this is converted into "-lOpenMP::OpenMP_C".
-    # So this breaks:
-    # target_link_libraries ( GraphBLAS PRIVATE OpenMP::OpenMP_C )
-    if ( NOT NSTATIC )
-        list ( APPEND GRAPHBLAS_STATIC_LIBS ${OpenMP_C_LIBRARIES} )
-        target_link_libraries ( GraphBLAS_static PUBLIC ${OpenMP_C_LIBRARIES} )
-        # target_link_libraries ( GraphBLAS_static PUBLIC OpenMP::OpenMP_C )
-    endif ( )
-    message ( STATUS "CMAKE OpenMP C flags:      ${OpenMP_C_FLAGS}" )
-    set ( CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} ${OpenMP_C_FLAGS} " )
-    include_directories ( ${OpenMP_C_INCLUDE_DIRS} )
+# get the current library list, before linking with OpenMP, CUDA and rmm
+if ( BUILD_SHARED_LIBS )
+    get_target_property ( GB_CMAKE_LIBRARIES GraphBLAS LINK_LIBRARIES )
 else ( )
-    message  ( WARNING
-    "WARNING:  OpenMP was not found (or was disabled with NOPENMP).  See the "
-    "GrapBLAS user guide on the consequences of compiling GraphBLAS without "
-    "OpenMP. GraphBLAS will work but may not be thread-safe, since it relies "
-    "on '#pragma omp flush' to ensure the work performed by one user thread is "
-    "available to another, in GrB_wait.  If OpenMP is not in use, the "
-    "thread-safety of GrB_wait becomes the responsibilty of the user "
-    "application (perhaps through a pthreads construct).  Compiling GraphBLAS "
-    "without OpenMP is not recommended for installation in a package manager "
-    "(Linux, conda-forge, spack, brew, vcpkg, etc). " )
-    # check for __thread, __declspec(thread), and _Thread_local keywords
-    include ( SuiteSparse__thread )
-    if ( NOT HAVE_KEYWORD__DECLSPEC_THREAD AND NOT HAVE_KEYWORD__THREAD )
-        message  ( WARNING "The C compiler supports neither the __thread "
-        "nor the __declspec(thread) keyword for thread-local-storage; "
-        "GxB_Context_engage will return GrB_NOT_IMPLEMENTED." )
-    endif ( )
+    get_target_property ( GB_CMAKE_LIBRARIES GraphBLAS_static LINK_LIBRARIES )
 endif ( )
-
-# get the current library list, before linking with cuda and rmm
-get_target_property ( GB_CMAKE_LIBRARIES GraphBLAS LINK_LIBRARIES )
 if ( NOT GB_CMAKE_LIBRARIES )
     set ( GB_CMAKE_LIBRARIES "" )
 endif ( )
 
-if ( SUITESPARSE_CUDA )
-    target_link_libraries ( GraphBLAS PRIVATE ${GB_CUDA} ${GB_RMM} )
-    if ( NOT NSTATIC )
+if ( GRAPHBLAS_HAS_OPENMP )
+    message ( STATUS "CMAKE OpenMP libraries:    ${OpenMP_C_LIBRARIES}" )
+    message ( STATUS "CMAKE OpenMP include:      ${OpenMP_C_INCLUDE_DIRS}" )
+    list ( APPEND GB_CMAKE_LIBRARIES ${OpenMP_C_LIBRARIES} )
+    if ( BUILD_SHARED_LIBS )
+        target_link_libraries ( GraphBLAS PRIVATE OpenMP::OpenMP_C )
+    endif ( )
+    if ( BUILD_STATIC_LIBS )
+        list ( APPEND GRAPHBLAS_STATIC_LIBS ${OpenMP_C_LIBRARIES} )
+        target_link_libraries ( GraphBLAS_static PRIVATE OpenMP::OpenMP_C )
+    endif ( )
+    message ( STATUS "CMAKE OpenMP C flags:      ${OpenMP_C_FLAGS}" )
+    set ( GB_OPENMP_C_FLAGS "${OpenMP_C_FLAGS}" )
+else ( )
+    message ( WARNING
+    "WARNING:  OpenMP was not found (or was disabled with "
+    "GRAPHBLAS_USE_OPENMP).  See the GraphBLAS user guide on the consequences "
+    "of compiling GraphBLAS without OpenMP. GraphBLAS will work but may not be "
+    "thread-safe, since it relies on '#pragma omp flush' to ensure the work "
+    "performed by one user thread is available to another, in GrB_wait.  If "
+    "OpenMP is not in use, the thread-safety of GrB_wait becomes the "
+    "responsibilty of the user application (perhaps through a pthreads "
+    "construct).  Compiling GraphBLAS without OpenMP is not recommended for "
+    "installation in a package manager (Linux, conda-forge, spack, brew, "
+    "vcpkg, etc). " )
+    # check for __thread, __declspec(thread), and _Thread_local keywords
+    include ( SuiteSparse__thread )
+    if ( NOT HAVE_KEYWORD__DECLSPEC_THREAD AND NOT HAVE_KEYWORD__THREAD
+        AND NOT HAVE_KEYWORD__THREAD_LOCAL )
+        message ( WARNING
+        "The C compiler does not support thread-local-storage; "
+        "GxB_Context_engage will return GrB_NOT_IMPLEMENTED." )
+    endif ( )
+    set ( GB_OPENMP_C_FLAGS "" )
+endif ( )
+
+if ( SUITESPARSE_HAS_CUDA AND GRAPHBLAS_USE_CUDA )
+    if ( BUILD_SHARED_LIBS )
+        target_link_libraries ( GraphBLAS PRIVATE ${GB_CUDA} ${GB_RMM} )
+    endif ( )
+    if ( BUILD_STATIC_LIBS )
         target_link_libraries ( GraphBLAS_static PUBLIC ${GB_CUDA} ${GB_RMM} )
     endif ( )
 endif ( )
@@ -414,8 +536,7 @@ message ( STATUS "CMAKE C flags: ${CMAKE_C_FLAGS} " )
 # Demo programs
 #-------------------------------------------------------------------------------
 
-option ( DEMO "ON: Build the demo programs.  OFF (default): do not build the demo programs." off )
-if ( DEMO )
+if ( SUITESPARSE_DEMOS )
 
     message ( STATUS "Also compiling the demos in GraphBLAS/Demo" )
 
@@ -423,36 +544,45 @@ if ( DEMO )
     # Demo programs
     #---------------------------------------------------------------------------
 
-    add_executable ( openmp_demo   "Demo/Program/openmp_demo.c" )
-    add_executable ( openmp2_demo  "Demo/Program/openmp2_demo.c" )
     add_executable ( complex_demo  "Demo/Program/complex_demo.c" )
-    add_executable ( kron_demo     "Demo/Program/kron_demo.c" )
     add_executable ( simple_demo   "Demo/Program/simple_demo.c" )
     add_executable ( wildtype_demo "Demo/Program/wildtype_demo.c" )
-    add_executable ( reduce_demo   "Demo/Program/reduce_demo.c" )
-    add_executable ( import_demo   "Demo/Program/import_demo.c" )
     add_executable ( wathen_demo   "Demo/Program/wathen_demo.c" )
     add_executable ( context_demo  "Demo/Program/context_demo.c" )
     add_executable ( gauss_demo    "Demo/Program/gauss_demo.c" )
+    add_executable ( grow_demo     "Demo/Program/grow_demo.c" )
 
     # Libraries required for Demo programs
-    target_link_libraries ( openmp_demo   PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( openmp2_demo  PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( complex_demo  PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( kron_demo     PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( simple_demo   PUBLIC           ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( wildtype_demo PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( reduce_demo   PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( import_demo   PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( wathen_demo   PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( context_demo  PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    target_link_libraries ( gauss_demo    PUBLIC GraphBLAS ${GB_M} ${GB_CUDA} ${GB_RMM} )
-    if ( OPENMP_FOUND )
-        target_link_libraries ( openmp_demo   PUBLIC OpenMP::OpenMP_C )
-        target_link_libraries ( openmp2_demo  PUBLIC OpenMP::OpenMP_C )
-        target_link_libraries ( reduce_demo   PUBLIC OpenMP::OpenMP_C )
-        target_link_libraries ( wathen_demo   PUBLIC OpenMP::OpenMP_C )
-        target_link_libraries ( context_demo  PUBLIC OpenMP::OpenMP_C )
+    if ( BUILD_SHARED_LIBS )
+        target_link_libraries ( complex_demo PUBLIC GraphBLAS )
+        target_link_libraries ( simple_demo PUBLIC GraphBLAS )
+        target_link_libraries ( wildtype_demo PUBLIC GraphBLAS )
+        target_link_libraries ( wathen_demo PUBLIC GraphBLAS )
+        target_link_libraries ( context_demo PUBLIC GraphBLAS )
+        target_link_libraries ( gauss_demo PUBLIC GraphBLAS )
+        target_link_libraries ( grow_demo PUBLIC GraphBLAS )
+    else ( )
+        target_link_libraries ( complex_demo PUBLIC GraphBLAS_static )
+        target_link_libraries ( simple_demo PUBLIC GraphBLAS_static )
+        target_link_libraries ( wildtype_demo PUBLIC GraphBLAS_static )
+        target_link_libraries ( wathen_demo PUBLIC GraphBLAS_static )
+        target_link_libraries ( context_demo PUBLIC GraphBLAS_static )
+        target_link_libraries ( gauss_demo PUBLIC GraphBLAS_static )
+        target_link_libraries ( grow_demo PUBLIC GraphBLAS_static )
+    endif ( )
+
+    target_link_libraries ( complex_demo PUBLIC ${GB_M} ${GB_CUDA} ${GB_RMM} )
+    target_link_libraries ( simple_demo PUBLIC ${GB_M} ${GB_CUDA} ${GB_RMM} )
+    target_link_libraries ( wildtype_demo PUBLIC ${GB_M} ${GB_CUDA} ${GB_RMM} )
+    target_link_libraries ( wathen_demo PUBLIC ${GB_M} ${GB_CUDA} ${GB_RMM} )
+    target_link_libraries ( context_demo PUBLIC ${GB_M} ${GB_CUDA} ${GB_RMM} )
+    target_link_libraries ( gauss_demo PUBLIC ${GB_M} ${GB_CUDA} ${GB_RMM} )
+    target_link_libraries ( grow_demo PUBLIC ${GB_M} ${GB_CUDA} ${GB_RMM} )
+
+    if ( GRAPHBLAS_HAS_OPENMP )
+        target_link_libraries ( wathen_demo PUBLIC OpenMP::OpenMP_C )
+        target_link_libraries ( context_demo PUBLIC OpenMP::OpenMP_C )
+        target_link_libraries ( grow_demo PUBLIC OpenMP::OpenMP_C )
     endif ( )
 
 else ( )
@@ -467,42 +597,64 @@ endif ( )
 
 include ( CMakePackageConfigHelpers )
 
-install ( TARGETS GraphBLAS
-    EXPORT GraphBLASTargets
-    LIBRARY DESTINATION ${SUITESPARSE_LIBDIR}
-    ARCHIVE DESTINATION ${SUITESPARSE_LIBDIR}
-    RUNTIME DESTINATION ${SUITESPARSE_BINDIR}
-    PUBLIC_HEADER DESTINATION ${SUITESPARSE_INCLUDEDIR} )
-
-if ( NOT NSTATIC )
-    install ( TARGETS GraphBLAS_static
+if ( BUILD_SHARED_LIBS )
+    install ( TARGETS GraphBLAS
         EXPORT GraphBLASTargets
-        ARCHIVE DESTINATION ${SUITESPARSE_LIBDIR} )
+        LIBRARY DESTINATION ${SUITESPARSE_LIBDIR}
+        ARCHIVE DESTINATION ${SUITESPARSE_LIBDIR}
+        RUNTIME DESTINATION ${SUITESPARSE_BINDIR}
+        PUBLIC_HEADER DESTINATION ${SUITESPARSE_INCLUDEDIR} )
+
+    # create (temporary) export target file during build
+    export ( EXPORT GraphBLASTargets
+        NAMESPACE SuiteSparse::
+        FILE ${CMAKE_CURRENT_BINARY_DIR}/GraphBLASTargets.cmake )
+
+    # install export target and config for find_package
+    install ( EXPORT GraphBLASTargets
+        NAMESPACE SuiteSparse::
+        DESTINATION ${SUITESPARSE_PKGFILEDIR}/cmake/GraphBLAS )
 endif ( )
 
-# create (temporary) export target file during build
-export ( EXPORT GraphBLASTargets
-    NAMESPACE SuiteSparse::
-    FILE ${CMAKE_CURRENT_BINARY_DIR}/GraphBLASTargets.cmake )
+if ( BUILD_STATIC_LIBS )
+    install ( TARGETS GraphBLAS_static
+        EXPORT GraphBLASTargets_static
+        ARCHIVE DESTINATION ${SUITESPARSE_LIBDIR}
+        PUBLIC_HEADER DESTINATION ${SUITESPARSE_INCLUDEDIR} )
 
-# install export target and config for find_package
-install ( EXPORT GraphBLASTargets
-    NAMESPACE SuiteSparse::
-    DESTINATION ${SUITESPARSE_LIBDIR}/cmake/GraphBLAS )
+    # create (temporary) export target file during build
+    export ( EXPORT GraphBLASTargets_static
+        NAMESPACE SuiteSparse::
+        FILE ${CMAKE_CURRENT_BINARY_DIR}/GraphBLASTargets_static.cmake )
 
+    # install export target and config for find_package
+    install ( EXPORT GraphBLASTargets_static
+        NAMESPACE SuiteSparse::
+        DESTINATION ${SUITESPARSE_PKGFILEDIR}/cmake/GraphBLAS )
+endif ( )
+
+# generate config file to be used in common build tree
+set ( SUITESPARSE_IN_BUILD_TREE ON )
 configure_package_config_file (
     Config/GraphBLASConfig.cmake.in
     ${CMAKE_CURRENT_BINARY_DIR}/GraphBLASConfig.cmake
-    INSTALL_DESTINATION ${SUITESPARSE_LIBDIR}/cmake/GraphBLAS )
+    INSTALL_DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/GraphBLASConfig.cmake )
+
+# generate config file to be installed
+set ( SUITESPARSE_IN_BUILD_TREE OFF )
+configure_package_config_file (
+    Config/GraphBLASConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/target/GraphBLASConfig.cmake
+    INSTALL_DESTINATION ${SUITESPARSE_PKGFILEDIR}/cmake/GraphBLAS )
 
 write_basic_package_version_file (
     ${CMAKE_CURRENT_BINARY_DIR}/GraphBLASConfigVersion.cmake
     COMPATIBILITY SameMajorVersion )
 
 install ( FILES
-    ${CMAKE_CURRENT_BINARY_DIR}/GraphBLASConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/target/GraphBLASConfig.cmake
     ${CMAKE_CURRENT_BINARY_DIR}/GraphBLASConfigVersion.cmake
-    DESTINATION ${SUITESPARSE_LIBDIR}/cmake/GraphBLAS )
+    DESTINATION ${SUITESPARSE_PKGFILEDIR}/cmake/GraphBLAS )
 
 #-------------------------------------------------------------------------------
 # create pkg-config file
@@ -550,14 +702,23 @@ if ( NOT MSVC )
     else ( )
         set ( includedir "\${prefix}/${SUITESPARSE_INCLUDEDIR}")
     endif ( )
+    if ( BUILD_SHARED_LIBS )
+        set ( SUITESPARSE_LIB_BASE_NAME $<TARGET_FILE_BASE_NAME:GraphBLAS> )
+    else ( )
+        set ( SUITESPARSE_LIB_BASE_NAME $<TARGET_FILE_BASE_NAME:GraphBLAS_static> )
+    endif ( )
     configure_file (
         Config/GraphBLAS.pc.in
-        GraphBLAS.pc
+        GraphBLAS.pc.out
         @ONLY
+        NEWLINE_STYLE LF )
+    file ( GENERATE
+        OUTPUT GraphBLAS.pc
+        INPUT ${CMAKE_CURRENT_BINARY_DIR}/GraphBLAS.pc.out
         NEWLINE_STYLE LF )
     install ( FILES
         ${CMAKE_CURRENT_BINARY_DIR}/GraphBLAS.pc
-        DESTINATION ${SUITESPARSE_LIBDIR}/pkgconfig )
+        DESTINATION ${SUITESPARSE_PKGFILEDIR}/pkgconfig )
 endif ( )
 
 #-------------------------------------------------------------------------------
@@ -597,4 +758,4 @@ endif ( )
 # report status
 #-------------------------------------------------------------------------------
 
-include ( SuiteSparseReport )
+include ( GraphBLASReport )

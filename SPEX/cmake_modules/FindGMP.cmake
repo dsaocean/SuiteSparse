@@ -4,7 +4,7 @@
 
 # The following copyright and license applies to just this file only, not to
 # the library itself:
-# FindGMP.cmake, Copyright (c) 2022-2023, Timothy A. Davis.  All Rights Reserved.
+# FindGMP.cmake, Copyright (c) 2022-2025, Timothy A. Davis.  All Rights Reserved.
 # SPDX-License-Identifier: BSD-3-clause
 
 #-------------------------------------------------------------------------------
@@ -40,14 +40,14 @@ if ( PKG_CONFIG_FOUND )
         set ( GMP_PC_OPTIONS "gmp" )
     endif ( )
     if ( GMP_FIND_REQUIRED )
-        # FIXME: Are there installations without pkg-config file?
+        # Fixme: Are there installations without pkg-config file?
         # list ( APPEND GMP_PC_OPTIONS REQUIRED )
     endif ( )
     pkg_check_modules ( GMP ${GMP_PC_OPTIONS} )
 
     if ( GMP_FOUND )
         # assume first is the actual library
-        # FIXME: Would it be possible to return all libraries in that variable?
+        # Fixme: Would it be possible to return all libraries in that variable?
         list ( GET GMP_LINK_LIBRARIES 0 GMP_LIBRARY )
         set ( GMP_INCLUDE_DIR ${GMP_INCLUDEDIR} )
     endif ( )
@@ -72,13 +72,6 @@ if ( NOT GMP_FOUND )
         NAMES gmp
         PATH_SUFFIXES lib build
     )
-
-    # check if found
-    if ( GMP_LIBRARY MATCHES ".*NOTFOUND" OR GMP_INCLUDE_DIR MATCHES ".*NOTFOUND" )
-        set ( FOUND_IT false )
-    else ( )
-        set ( FOUND_IT true )
-    endif ( )
 
     # static gmp library
     if ( NOT MSVC )
@@ -105,7 +98,8 @@ if ( NOT GMP_FOUND )
     # look in the middle for 6.2.1 (/spackstuff/gmp-6.2.1-morestuff/libgmp.10.4.1)
     string ( REGEX MATCH "gmp-[0-9]+.[0-9]+.[0-9]+" GMP_VERSION1 ${GMP_LIBRARY} )
 
-    if ( NOT FOUND_IT )
+    if ( (GMP_LIBRARY MATCHES ".*NOTFOUND" AND GMP_STATIC MATCHES ".*NOTFOUND")
+         OR GMP_INCLUDE_DIR MATCHES ".*NOTFOUND" )
         # gmp has not been found
         set ( GMP_VERSION 0.0.0 )
         message ( WARNING "GMP not found")

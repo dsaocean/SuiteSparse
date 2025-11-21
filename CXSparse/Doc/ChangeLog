@@ -1,3 +1,27 @@
+July 25, 2025: version 4.4.2
+
+    * minor updates to build system
+
+June 20, 2024: version 4.4.1
+
+    * minor update for MATLAB on Windows
+
+Mar 22, 2024: version 4.4.0
+
+    * minor updates to build system
+    * revise malloc/calloc/realloc/free wrappers: now relying on
+        SuiteSparse_config functions, which normally default to malloc/etc,
+        except when inside MATLAB when they are mxMalloc/etc.
+
+Jan 10, 2024: version 4.3.1
+
+    * minor updates to build system
+
+Dec 30, 2023: version 4.3.0
+
+    * major change to build system: by Markus Mützel
+    * cxsparse_version: added to return CXSparse version
+
 Sept 18, 2023: version 4.2.1
 
     * cmake update: add "None" build type, from Antonio Rojas, for Arch Linux

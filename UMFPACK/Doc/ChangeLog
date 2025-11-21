@@ -1,3 +1,43 @@
+Nov 1, 2025: version 6.3.7
+
+    * workaround for an Intel icx compiler bug
+
+July 25, 2025: version 6.3.6
+
+    * minor updates to build system
+
+Sept 23, 2024: version 6.3.5
+
+    * typos in comments and user guide for umfpack_get_determinant;
+        no change to the code
+
+June 20, 2024: version 6.3.4
+
+    * minor update for MATLAB on Windows
+
+Mar 22, 2024: version 6.3.3
+
+    * minor updates to build system
+
+Jan 20, 2024: version 6.3.2
+
+    * revise version numbers for dependencies
+
+Jan 10, 2024: version 6.3.1
+
+    * MATLAB interface:  add -DNO_SSIZE_T for Windows
+    * minor updates to build system
+
+Dec 30, 2023: version 6.3.0
+
+    * major change to build system: by Markus Mützel
+    * AMD: amd_internal.h removed from UMFPACK/Source.
+    * umfpack_version: added to return version of UMFPACK
+
+Oct 23, 2023: version 6.2.2
+
+    * for SuiteSparse 7.3.0: update for CHOLMOD 5.0.0
+
 Sept 18, 2023: version 6.2.1
 
     * cmake update: add "None" build type, from Antonio Rojas, for Arch Linux

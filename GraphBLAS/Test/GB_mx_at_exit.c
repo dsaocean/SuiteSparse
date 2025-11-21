@@ -2,7 +2,7 @@
 // GB_mx_at_exit: terminate GraphBLAS
 //------------------------------------------------------------------------------
 
-// SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2023, All Rights Reserved.
+// SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2025, All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
 
 //------------------------------------------------------------------------------
@@ -16,6 +16,8 @@ void GB_mx_at_exit ( void )
 {
     // Finalize GraphBLAS, clearing all JIT kernels and freeing the hash table.
     // MATLAB can only use GraphBLAS if GrB_init / GxB_init is called again.
+
+    GB_Global_persistent_set (mexMakeMemoryPersistent) ;
 
     // The call to GB_Global_GrB_init_called_set allows GrB_init or GxB_init to
     // be called again.  This is an extension to the spec that is possible with

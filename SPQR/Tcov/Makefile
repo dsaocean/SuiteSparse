@@ -54,7 +54,7 @@ CF = -pg -g --coverage -fprofile-abs-path -O0 \
 CUDA_LIB = $(CUDART_LIB) $(CUBLAS_LIB)
 
 NVCC = /usr/local/cuda/bin/nvcc -g --profile --generate-line-info $(NV20) \
-	-Xcompiler -fprofile-arcs -Xcompiler -ftest-coverage
+	-Xcompiler -fprofile-arcs -Xcompiler -ftest-coverage -DSPQR_HAS_CUDA
 
 #-------------------------------------------------------------------------------
 
@@ -163,11 +163,12 @@ endif
 
 $(OBJ): $(INC)
 
-I = -I../../CHOLMOD/Include -I../../SuiteSparse_config -I../Include \
+I = -I../../CHOLMOD/Include -I../../SuiteSparse_config -I../Include -I../../include/suitesparse 
 
 ifneq ($(GPU_CONFIG),)
-    I += -I../../SuiteSparse_GPURuntime/Include \
-        -I../../GPUQREngine/Include $(CUDA_INC)
+    I += -I../GPURuntime/Include \
+        -I../GPUQREngine/Include $(CUDA_INC) \
+        -isystem /usr/local/cuda/include
 endif
 
 C = $(CXX) $(CF) $(I) $(GPU_CONFIG)
@@ -175,7 +176,7 @@ C = $(CXX) $(CF) $(I) $(GPU_CONFIG)
 LIBS = -L../../lib $(FLIB) $(CLIB) $(CUDA_LIB) \
     -Wl,--rpath=$(SUITESPARSE)/lib -lm -lrt
 
-qrtestc.o: qrtestc.c $(INC)
+qrtestc.o: qrtestc.c $(INC) qrtestc_template.c
 	$(CC) $(CF) -std=c11 $(I) -c $<
 
 qrtest: qrtest.cpp $(INC) $(OBJ)
@@ -206,9 +207,12 @@ ifneq ($(GPU_CONFIG),)
 	$(C) ../Demo/qrdemo_gpu.cpp -o qrdemo_gpu $(OBJ) $(LIBS)
 endif
 
-go: qrtest qrtest32 gpu qrdemo_gpu
-	- ./qrtest32 matrixlist.txt > qrtest_out32.txt
+go0: qrtest qrtest32 gpu qrdemo_gpu
 	- ./qrtest matrixlist.txt > qrtest_out.txt
+
+go: qrtest qrtest32 gpu qrdemo_gpu
+	- ./qrtest matrixlist.txt > qrtest_out.txt
+	- ./qrtest32 matrixlist.txt > qrtest_out32.txt
 	- ./cov
 
 go1: qrtest qrtest32
@@ -362,7 +366,7 @@ spqrgpu_computeFrontStaging.o: ../SPQRGPU/spqrgpu_computeFrontStaging.cpp
 # SuiteSparse_GPURuntime
 #-------------------------------------------------------------------------------
 
-GPURUNTIME = ../../SuiteSparse_GPURuntime
+GPURUNTIME = ../GPURuntime
 GPURUNSRC = $(GPURUNTIME)/Source
 GPURUNINC = -I$(GPURUNTIME)/Include -I../../SuiteSparse_config
 
@@ -395,7 +399,7 @@ SuiteSparseGPU_Workspace_transfer.o: \
 # GPUQREngine
 #-------------------------------------------------------------------------------
 
-GPUQR = ../../GPUQREngine
+GPUQR = ../GPUQREngine
 GPUQRSRC = $(GPUQR)/Source
 GPUQRDEMO = $(GPUQR)/Demo
 GPUQRINC = $(GPURUNINC) -I$(GPUQR)/Include

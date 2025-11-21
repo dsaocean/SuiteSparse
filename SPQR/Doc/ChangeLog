@@ -1,3 +1,40 @@
+Nov 1, 2025: version 4.3.6
+
+    * BLAS/LAPACK interface: better handling of complex types
+
+July 25, 2025: version 4.3.5
+
+    * minor updates to build system
+
+June 20, 2024: version 4.3.4
+
+    * minor changes from CHOLMOD 5.3.0
+
+Mar 22, 2024: version 4.3.3
+
+    * minor updates to build system
+
+Jan 20, 2024: version 4.3.2
+
+    * remove unused parameters in internal functions: spqr_abs and spqr_divide
+
+Jan 10, 2024: version 4.3.1
+
+    * MATLAB interface:  add -DNO_SSIZE_T for Windows
+    * minor updates to build system
+
+Dec 30, 2023: version 4.3.0
+
+    * major change to build system: by Markus Mützel
+    * dependent packages: GPUQREngine and SuiteSparse_GPURuntime moved into
+        SPQR as dependent packages, only used in SPQR.
+    * SuiteSparseQR_C_version and SuiteSparseQR_version: added to return
+        version of SPQR
+
+Oct 23, 2023: version 4.2.2
+
+    * for SuiteSparse 7.3.0: update for CHOLMOD 5.0.0
+
 Sept 18, 2023: version 4.2.1
 
     * cmake update: add "None" build type, from Antonio Rojas, for Arch Linux

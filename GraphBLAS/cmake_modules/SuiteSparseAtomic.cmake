@@ -2,7 +2,7 @@
 # GraphBLAS/cmake_modules/SuiteSparseAtomic.cmake
 #-------------------------------------------------------------------------------
 
-# Copyright (c) 2017-2023, Timothy A. Davis.  All Rights Reserved.
+# Copyright (c) 2017-2025, Timothy A. Davis.  All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 #-------------------------------------------------------------------------------
@@ -50,13 +50,17 @@ if ( NOT TEST_FOR_STDATOMIC )
     check_c_source_compiles ( "${atomic_source}" TEST_FOR_STDATOMIC_WITH_LIBATOMIC )
     if ( NOT TEST_FOR_STDATOMIC_WITH_LIBATOMIC )
         # fails with -latomic
-        message ( FATAL_ERROR "ANSI C11 atomics: failed" )
+        string ( CONCAT ERR_MSG
+            "C11 atomics: failed.\n"
+            "Cannot build GraphBLAS with the used C compiler "
+            "(${CMAKE_C_COMPILER_ID}) and/or libraries." )
+        message ( FATAL_ERROR "${ERR_MSG}" )
     endif ( )
     # source compiles but -latomic is required
     set ( LIBATOMIC_REQUIRED true )
-    message ( STATUS "ANSI C11 atomics: OK, but -latomic required" )
+    message ( STATUS "C11 atomics: OK, but -latomic required" )
 else ( )
     set ( LIBATOMIC_REQUIRED false )
-    message ( STATUS "ANSI C11 atomics: OK. -latomic not needed" )
+    message ( STATUS "C11 atomics: OK. -latomic not needed" )
 endif ( )
 

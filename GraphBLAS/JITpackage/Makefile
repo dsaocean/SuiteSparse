@@ -2,16 +2,13 @@
 # GraphBLAS/Package/Makefile
 #-------------------------------------------------------------------------------
 
-# SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2023, All Rights Reserved.
+# SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2025, All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 #-------------------------------------------------------------------------------
 
 go:
-	( cd build && cmake $(CMAKE_OPTIONS) .. && cmake --build . )
-	./build/grb_jitpackage ../Include/GraphBLAS.h \
-            ../Source/Template/*.[ch] ../Source/JitKernels/*.[ch] \
-            ../Source/Shared/*.h
+	( cd build && cmake $(CMAKE_OPTIONS) .. && cmake --build . && cmake --build . --target GB_JITpackage )
 
 clean: distclean
 

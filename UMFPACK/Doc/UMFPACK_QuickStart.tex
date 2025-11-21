@@ -241,10 +241,11 @@ is required by UMFPACK.  UMFPACK can be compiled without the
 BLAS
 but your performance will be much less than what it should be.
 
-UMFPACK also requires CHOLMOD, CCAMD, CCOLAMD, COLAMD, and
-\verb'SuiteSparse_metis' (a slightly modified version of the original
-METIS v5.1.0) by default.  You can remove this dependency by compiling with
-\verb'-DNCHOLMOD'; see the \verb'CMakeLists.txt' file.
+UMFPACK can optionally use CHOLMOD, CCAMD, CCOLAMD, COLAMD, and
+\verb'SuiteSparse_metis' (a slightly modified version of the original METIS
+v5.1.0) by default.  You can remove this dependency by compiling with the cmake
+variable \verb'UMFPACK_USE_CHOLMOD' set to \verb'OFF'; see the
+\verb'CMakeLists.txt' file.
 
 CMake is used to build the UMFPACK library.  An optional top-level Makefile
 simplifies its use.  To compile and install the library for system-wide usage:
@@ -494,7 +495,13 @@ Arguments:
 
         Control [UMFPACK_STRATEGY]:  This is the most important control
             parameter.  It determines what kind of ordering and pivoting
-            strategy that UMFPACK should use.  There are 4 options:
+            strategy that UMFPACK should use.
+
+            NOTE: the interaction of numerical and fill-reducing pivoting is
+            a delicate balance, and a perfect hueristic is not possible because
+            sparsity-preserving pivoting is an NP-hard problem.  Selecting the
+            wrong strategy can lead to catastrophic fill-in and/or numerical
+            inaccuracy.
 
             UMFPACK_STRATEGY_AUTO:  This is the default.  The input matrix is
                 analyzed to determine how symmetric the nonzero pattern is, and

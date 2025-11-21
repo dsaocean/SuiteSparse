@@ -1,7 +1,7 @@
 function test128
 %TEST128 test eWiseMult, eWiseAdd, eWiseUnion, special cases
 
-% SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2023, All Rights Reserved.
+% SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2025, All Rights Reserved.
 % SPDX-License-Identifier: Apache-2.0
 
 fprintf ('\ntest128: test eWiseMult, eWiseAdd, eWiseUnion, special cases\n') ;
@@ -43,7 +43,7 @@ B.class = 'double' ;
 S = sparse (m,n) ;
 X = sparse (rand (m,n)) ;
 
-% test the workaround for the GB_COMPILER_MSC_2019 bug in the
+% test the workaround for the GB_COMPILER_MSC_2019_OR_NEWER bug in the
 % Microsoft C compiler
 A.class = 'single complex' ;
 B.class = 'single complex' ;

@@ -2,15 +2,13 @@
 // GB_mex_test13: more JIT tests
 //------------------------------------------------------------------------------
 
-// SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2023, All Rights Reserved.
+// SuiteSparse:GraphBLAS, Timothy A. Davis, (c) 2017-2025, All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
 
 //------------------------------------------------------------------------------
 
 #include "GB_mex.h"
 #include "GB_mex_errors.h"
-
-#define USAGE "GB_mex_test13"
 
 #define FREE_ALL ;
 #define GET_DEEP_COPY ;
@@ -57,6 +55,7 @@ void mexFunction
     ERR (GxB_Global_Option_set_CHAR (GxB_JIT_C_COMPILER_FLAGS, NULL)) ;
     ERR (GxB_Global_Option_set_CHAR (GxB_JIT_C_LINKER_FLAGS, NULL)) ;
     ERR (GxB_Global_Option_set_CHAR (GxB_JIT_C_PREFACE, NULL)) ;
+    ERR (GxB_Global_Option_set_CHAR (GxB_JIT_CUDA_PREFACE, NULL)) ;
     OK (GxB_Global_Option_set_CHAR (GxB_JIT_ERROR_LOG, NULL)) ;
 
     //--------------------------------------------------------------------------
@@ -67,7 +66,7 @@ void mexFunction
     {
         unsetenv ("GRAPHBLAS_CACHE_PATH") ;
     }
-    system ("rm -rf /tmp/grbcache13") ;
+    int ignore = system ("rm -rf /tmp/grbcache13") ;
     cache_env = getenv ("GRAPHBLAS_CACHE_PATH") ;
     CHECK (cache_env == NULL) ;
 

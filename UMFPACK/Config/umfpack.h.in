@@ -2,7 +2,7 @@
 // UMFPACK/Include/umfpack.h: include file for UMFPACK
 //------------------------------------------------------------------------------
 
-// UMFPACK, Copyright (c) 2005-2023, Timothy A. Davis, All Rights Reserved.
+// UMFPACK, Copyright (c) 2005-2024, Timothy A. Davis, All Rights Reserved.
 // SPDX-License-Identifier: GPL-2.0+
 
 //------------------------------------------------------------------------------
@@ -17,14 +17,6 @@
 
 #ifndef UMFPACK_H
 #define UMFPACK_H
-
-/* -------------------------------------------------------------------------- */
-/* Make it easy for C++ programs to include UMFPACK */
-/* -------------------------------------------------------------------------- */
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 //------------------------------------------------------------------------------
 // include files for other packages: SuiteSparse_config and AMD
@@ -48,7 +40,7 @@ extern "C" {
 /* -------------------------------------------------------------------------- */
 
 #define UMFPACK_COPYRIGHT \
-"UMFPACK:  Copyright (c) 2005-2023 by Timothy A. Davis.  All Rights Reserved.\n"
+"UMFPACK:  Copyright (c) 2005-2024 by Timothy A. Davis.  All Rights Reserved.\n"
 
 #define UMFPACK_LICENSE_PART1 \
 "\nUMFPACK License: SPDX-License-Identifier: GPL-2.0+\n" \
@@ -87,8 +79,19 @@ extern "C" {
 #define UMFPACK_SUB_VERSION    @UMFPACK_VERSION_MINOR@
 #define UMFPACK_SUBSUB_VERSION @UMFPACK_VERSION_SUB@
 
-#define UMFPACK_VER_CODE(main,sub) ((main) * 1000 + (sub))
-#define UMFPACK_VER UMFPACK_VER_CODE(UMFPACK_MAIN_VERSION,UMFPACK_SUB_VERSION)
+#define UMFPACK_VER_CODE(main,sub) SUITESPARSE_VER_CODE(main,sub)
+#define UMFPACK_VER UMFPACK_VER_CODE(@UMFPACK_VERSION_MAJOR@,@UMFPACK_VERSION_MINOR@)
+
+#define UMFPACK__VERSION SUITESPARSE__VERCODE(@UMFPACK_VERSION_MAJOR@,@UMFPACK_VERSION_MINOR@,@UMFPACK_VERSION_SUB@)
+#if !defined (SUITESPARSE__VERSION) || \
+    (SUITESPARSE__VERSION < SUITESPARSE__VERCODE(7,12,0))
+#error "UMFPACK @UMFPACK_VERSION_MAJOR@.@UMFPACK_VERSION_MINOR@.@UMFPACK_VERSION_SUB@ requires SuiteSparse_config 7.12.0 or later"
+#endif
+
+#if !defined (AMD__VERSION) || \
+    (AMD__VERSION < SUITESPARSE__VERCODE(3,3,4))
+#error "UMFPACK @UMFPACK_VERSION_MAJOR@.@UMFPACK_VERSION_MINOR@.@UMFPACK_VERSION_SUB@ requires AMD 3.3.4 or later"
+#endif
 
 // user code should not directly use GB_STR or GB_XSTR
 // GB_STR: convert the content of x into a string "x"
@@ -123,8 +126,8 @@ extern "C" {
 #define UMFPACK_SIZE_OF_ENTRY 7         /* sizeof (Entry), real or complex */
 #define UMFPACK_NDENSE_ROW 8            /* number of dense rows */
 #define UMFPACK_NEMPTY_ROW 9            /* number of empty rows */
-#define UMFPACK_NDENSE_COL 10           /* number of dense rows */
-#define UMFPACK_NEMPTY_COL 11           /* number of empty rows */
+#define UMFPACK_NDENSE_COL 10           /* number of dense cols */
+#define UMFPACK_NEMPTY_COL 11           /* number of empty cols */
 #define UMFPACK_SYMBOLIC_DEFRAG 12      /* # of memory compactions */
 #define UMFPACK_SYMBOLIC_PEAK_MEMORY 13 /* memory used by symbolic analysis */
 #define UMFPACK_SYMBOLIC_SIZE 14        /* size of Symbolic object, in Units */
@@ -243,7 +246,7 @@ extern "C" {
 /* used in UMFPACK_*solve only: */
 #define UMFPACK_IRSTEP 7                /* max # of iterative refinements */
 
-/* compile-time settings - Control [8..11] cannot be changed at run time: */
+/* compile-time settings - Control [8] cannot be changed at run time: */
 #define UMFPACK_COMPILED_WITH_BLAS 8        /* uses the BLAS */
 
 // strategy control (added for v6.0.0)
@@ -381,6 +384,20 @@ extern "C" {
 //==============================================================================
 //==== Primary routines ========================================================
 //==============================================================================
+
+/* -------------------------------------------------------------------------- */
+/* Make it easy for C++ programs to include UMFPACK */
+/* -------------------------------------------------------------------------- */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+//------------------------------------------------------------------------------
+// umfpack_version
+//------------------------------------------------------------------------------
+
+void umfpack_version (int version [3]) ;
 
 //------------------------------------------------------------------------------
 // umfpack_symbolic
@@ -568,7 +585,13 @@ Arguments:
 
         Control [UMFPACK_STRATEGY]:  This is the most important control
             parameter.  It determines what kind of ordering and pivoting
-            strategy that UMFPACK should use.  There are 4 options:
+            strategy that UMFPACK should use.
+
+            NOTE: the interaction of numerical and fill-reducing pivoting is
+            a delicate balance, and a perfect hueristic is not possible because
+            sparsity-preserving pivoting is an NP-hard problem.  Selecting the
+            wrong strategy can lead to catastrophic fill-in and/or numerical
+            inaccuracy.
 
             UMFPACK_STRATEGY_AUTO:  This is the default.  The input matrix is
                 analyzed to determine how symmetric the nonzero pattern is, and
@@ -4985,12 +5008,12 @@ complex int32_t Syntax:
 
     #include "umfpack.h"
     void *Numeric ;
-    double *Mx, *Mz, *Ex, Info [UMFPACK_INFO] ;
+    double Mx, Mz, Ex, Info [UMFPACK_INFO] ;
     int status = umfpack_zl_get_determinant (&Mx, &Mz, &Ex, Numeric, Info) ;
 
 packed complex Syntax:
 
-    Same as above, except Mz is NULL.
+    Same as above, except Mz is NULL, and Mx is an array of size 2.
 
 Author: Contributed by David Bateman, Motorola, Paris
 

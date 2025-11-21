@@ -14,6 +14,9 @@
 
 #include "umf_internal.h"
 
+#define xstr(s) str(s)
+#define str(s) #s
+
 void UMFPACK_report_control
 (
     const double Control [UMFPACK_CONTROL]
@@ -379,10 +382,11 @@ void UMFPACK_report_control
     PRINTF (("    compiled for ANSI C\n")) ;
 #endif
 
+    PRINTF (("    CPU timer: ")) ;
 #ifdef SUITESPARSE_TIMER_ENABLED
-    PRINTF (("    SuiteSparse_time ( )\n")) ;
+    PRINTF (( xstr( SUITESPARSE_CONFIG_TIMER ) "\n")) ;
 #else
-    PRINTF (("    no timer used.\n")) ;
+    PRINTF (("no timer used.\n")) ;
 #endif
 
 #ifdef NCHOLMOD

@@ -22,6 +22,9 @@
     } \
 }
 
+#define xstr(s) str(s)
+#define str(s) #s
+
 /* RATIO macro uses a double relop, but ignore NaN case: */
 #define RATIO(a,b,c) (((b) == 0) ? (c) : (((double) a)/((double) b)))
 
@@ -147,7 +150,7 @@ void UMFPACK_report_info
 	(Int) (sizeof (SUITESPARSE_BLAS_INT)))) ;
 #endif
 
-    PRINTF (("    MATLAB:                           ")) ;
+    PRINTF (("    MATLAB: ")) ;
 #ifdef MATLAB_MEX_FILE
     PRINTF (("yes.\n")) ;
 #else
@@ -158,11 +161,11 @@ void UMFPACK_report_info
 #endif
 #endif
 
-    PRINTF (("    CPU timer:                        ")) ;
+    PRINTF (("    CPU timer: ")) ;
 #ifdef SUITESPARSE_TIMER_ENABLED
-    PRINTF (("SuiteSparse_time ( ) routine.\n")) ;
+    PRINTF (( xstr( SUITESPARSE_CONFIG_TIMER ) "\n")) ;
 #else
-    PRINTF (("none.\n")) ;
+    PRINTF (("no timer used.\n")) ;
 #endif
 
     /* ---------------------------------------------------------------------- */

@@ -1,10 +1,28 @@
+TODO (Mar 2024):
+
+    GB_CUDA_FLAGS: get from GB_config.h, allow user to modify them, etc
+        and pass to nvcc.  Also GB_CUDA_COMPILER (default to nvcc)
+
+    complex data types
+    set/get cuda archictures
+    CUDA PreJIT kernels
+    GB_cuda_matrix_advise:  write it
+    dot3: allow iso
+    can rmm_wrap be thread safe?
+    set/get which GPU(s) to use
+    handling nvcc compiler errors
+    handle all CUDA errors
+
+    Tim:
+    reduce calls GB_enumify_reduce twice     
+
+--------------------------------------------------------------------------------
+
 all the FIXMEs
 
 clean up comments and code style
 
 hexadecimal
-
-stream pool
 
 test complex
 

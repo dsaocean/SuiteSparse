@@ -4,7 +4,7 @@
 
 # The following copyright and license applies to just this file only, not to
 # the library itself:
-# FindMPFR.cmake, Copyright (c) 2022-2023, Timothy A. Davis.  All Rights Reserved.
+# FindMPFR.cmake, Copyright (c) 2022-2025, Timothy A. Davis.  All Rights Reserved.
 # SPDX-License-Identifier: BSD-3-clause
 
 #-------------------------------------------------------------------------------
@@ -40,7 +40,7 @@ if ( PKG_CONFIG_FOUND )
         set ( MPFR_PC_OPTIONS "mpfr" )
     endif ( )
     if ( MPFR_FIND_REQUIRED )
-        # FIXME: Are there installations without pkg-config file?
+        # Fixme: Are there installations without pkg-config file?
         # list ( APPEND MPFR_PC_OPTIONS REQUIRED )
     endif ( )
     pkg_check_modules ( MPFR ${MPFR_PC_OPTIONS} )
@@ -71,13 +71,6 @@ if ( NOT MPFR_FOUND )
         PATH_SUFFIXES lib build
     )
 
-    # check if found
-    if ( MPFR_LIBRARY MATCHES ".*NOTFOUND" OR MPFR_INCLUDE_DIR MATCHES ".*NOTFOUND" )
-        set ( FOUND_IT false )
-    else ( )
-        set ( FOUND_IT true )
-    endif ( )
-
     # static mpfr library
     if ( NOT MSVC )
         set ( save_CMAKE_FIND_LIBRARY_SUFFIXES ${CMAKE_FIND_LIBRARY_SUFFIXES} )
@@ -90,6 +83,10 @@ if ( NOT MPFR_FOUND )
         PATH_SUFFIXES lib build
     )
 
+    message ( STATUS "mpfr include: ${MPFR_INCLUDE_DIR}" )
+    message ( STATUS "mpfr library: ${MPFR_LIBRARY}" )
+    message ( STATUS "mpfr static:  ${MPFR_STATIC}" )
+
     if ( NOT MSVC )
         # restore the CMAKE_FIND_LIBRARY_SUFFIXES variable
         set ( CMAKE_FIND_LIBRARY_SUFFIXES ${save_CMAKE_FIND_LIBRARY_SUFFIXES} )
@@ -101,7 +98,8 @@ if ( NOT MPFR_FOUND )
     # look in the middle for 4.1.0 (/spackstuff/mpfr-4.1.0-morestuff/libmpfr.10.4.1)
     string ( REGEX MATCH "mpfr-[0-9]+.[0-9]+.[0-9]+" MPFR_VERSION1 ${MPFR_LIBRARY} )
 
-    if ( NOT FOUND_IT )
+    if ( (MPFR_LIBRARY MATCHES ".*NOTFOUND" AND MPFR_STATIC MATCHES ".*NOTFOUND")
+         OR MPFR_INCLUDE_DIR MATCHES ".*NOTFOUND" )
         # mpfr has not been found
         set ( MPFR_VERSION 0.0.0 )
         message ( WARNING "MPFR not found")

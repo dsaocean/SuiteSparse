@@ -40,11 +40,11 @@ library:
 
 # install only in SuiteSparse/lib and SuiteSparse/include
 local:
-	( cd build && cmake $(CMAKE_OPTIONS) -DLOCAL_INSTALL=1 .. && cmake --build . --config Release -j${JOBS} )
+	( cd build && cmake $(CMAKE_OPTIONS) -USUITESPARSE_PKGFILEDIR -DSUITESPARSE_LOCAL_INSTALL=1 .. && cmake --build . --config Release -j${JOBS} )
 
 # install only in /usr/local (default)
 global:
-	( cd build && cmake $(CMAKE_OPTIONS) -DLOCAL_INSTALL=0 .. && cmake --build . --config Release -j${JOBS} )
+	( cd build && cmake $(CMAKE_OPTIONS) -USUITESPARSE_PKGFILEDIR -DSUITESPARSE_LOCAL_INSTALL=0 .. && cmake --build . --config Release -j${JOBS} )
 
 debug:
 	( cd build && cmake $(CMAKE_OPTIONS) -DCMAKE_BUILD_TYPE=Debug .. && cmake --build . --config Debug -j${JOBS} )
@@ -52,15 +52,15 @@ debug:
 all: library
 
 demos: library
-	( cd build && cmake $(CMAKE_OPTIONS) -DDEMO=1 .. && cmake --build . --config Release -j${JOBS} )
-	./build/camd_demo > build/camd_demo.out
-	- diff --strip-trailing-cr Demo/camd_demo.out build/camd_demo.out
-	./build/camd_l_demo > build/camd_l_demo.out
-	- diff --strip-trailing-cr Demo/camd_l_demo.out build/camd_l_demo.out
-	./build/camd_demo2 > build/camd_demo2.out
-	- diff --strip-trailing-cr Demo/camd_demo2.out build/camd_demo2.out
-	./build/camd_simple > build/camd_simple.out
-	- diff --strip-trailing-cr Demo/camd_simple.out build/camd_simple.out
+	( cd build && cmake $(CMAKE_OPTIONS) -DSUITESPARSE_DEMOS=1 .. && cmake --build . --config Release -j${JOBS} )
+	./build/camd_demo > build/camd_demo.out && ( command -v d2u && d2u ./build/camd_demo.out || true )
+	- diff Demo/camd_demo.out build/camd_demo.out
+	./build/camd_l_demo > build/camd_l_demo.out && ( command -v d2u && d2u ./build/camd_l_demo.out || true )
+	- diff Demo/camd_l_demo.out build/camd_l_demo.out
+	./build/camd_demo2 > build/camd_demo2.out && ( command -v d2u && d2u ./build/camd_demo2.out || true )
+	- diff Demo/camd_demo2.out build/camd_demo2.out
+	./build/camd_simple > build/camd_simple.out && ( command -v d2u && d2u ./build/camd_simple.out || true )
+	- diff Demo/camd_simple.out build/camd_simple.out
 
 # just compile after running cmake&& do not run cmake again
 remake:
